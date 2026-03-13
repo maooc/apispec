@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import typing
 
-from .core import APISpec
+if typing.TYPE_CHECKING:
+    from .core import APISpec
+    from .validation import ValidationResult
+
 from .exceptions import PluginMethodNotImplementedError
 
 
@@ -90,5 +93,21 @@ class BasePlugin:
         :param dict operations: A `dict` mapping HTTP methods to operation object.
             See https://github.com/OAI/OpenAPI-Specification/blob/master/versions/3.0.0.md#operationObject
         :param kwargs: All additional keywords arguments sent to `APISpec.path()`
+        """
+        raise PluginMethodNotImplementedError
+
+    def validate_spec(
+        self,
+        spec: dict,
+        result: ValidationResult,
+    ) -> None:
+        """Validate the spec and append errors/warnings to result.
+
+        This is an optional hook that plugins can implement to add custom
+        validation logic. Errors and warnings should be appended to the
+        provided ValidationResult object.
+
+        :param dict spec: The spec dictionary to validate
+        :param ValidationResult result: Result object to append errors/warnings to
         """
         raise PluginMethodNotImplementedError
