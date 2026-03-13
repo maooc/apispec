@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import typing
 
-from .core import APISpec
+# from .core import APISpec  # 避免循环导入
 from .exceptions import PluginMethodNotImplementedError
 
 
 class BasePlugin:
     """Base class for APISpec plugin classes."""
 
-    def init_spec(self, spec: APISpec) -> None:
+    def init_spec(self, spec: 'APISpec') -> None:
         """Initialize plugin with APISpec object
 
         :param APISpec spec: APISpec object this plugin instance is attached to
@@ -90,5 +90,13 @@ class BasePlugin:
         :param dict operations: A `dict` mapping HTTP methods to operation object.
             See https://github.com/OAI/OpenAPI-Specification/blob/master/versions/3.0.0.md#operationObject
         :param kwargs: All additional keywords arguments sent to `APISpec.path()`
+        """
+        raise PluginMethodNotImplementedError
+
+    def validate_spec(self, spec: dict, result: dict) -> None:
+        """Validate the OpenAPI spec.
+
+        :param dict spec: The OpenAPI spec as a dict
+        :param dict result: A dict containing 'errors' and 'warnings' lists
         """
         raise PluginMethodNotImplementedError

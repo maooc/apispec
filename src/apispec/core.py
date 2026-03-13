@@ -14,9 +14,11 @@ from .exceptions import (
     DuplicateComponentNameError,
     DuplicateParameterError,
     InvalidParameterError,
+    OpenAPIError,
     PluginMethodNotImplementedError,
 )
 from .utils import COMPONENT_SUBSECTIONS, build_reference, deepupdate
+from .validation import validate_spec
 
 if typing.TYPE_CHECKING:
     from .plugin import BasePlugin
@@ -591,6 +593,10 @@ class APISpec:
         """
         seen = set()
         for parameter in [p for p in parameters if isinstance(p, dict)]:
+            # Skip $ref references
+            if "$ref" in parameter:
+                continue
+                
             # check missing name / location
             missing_attrs = [attr for attr in ("name", "in") if attr not in parameter]
             if missing_attrs:
@@ -718,3 +724,53 @@ class APISpec:
                         if "links" not in response:
                             response["links"] = {}
                         response["links"].update(deepcopy(link_objects))
+
+    def validate(self, strict: bool = False) -> dict:
+        """Validate the OpenAPI spec.
+
+        :param bool strict: If True, raise OpenAPIError on validation errors
+        :return: A dict containing 'errors' and 'warnings' lists
+        """
+        # Get the spec dict
+        spec_dict = self.to_dict()
+
+        # Get components dict
+        components = {}
+        if self.openapi_version.major >= 3:
+            # For OpenAPI 3, components are under the 'components' key
+            components = spec_dict.get("components", {})
+        else:
+            # For OpenAPI 2, components are at the top level
+            for key in COMPONENT_SUBSECTIONS[2].values():
+                if key in spec_dict:
+                    components[key] = spec_dict[key]
+        
+        # Include lazy registered components
+        for obj_type, lazy_components in self.components._subsections_lazy.items():
+            component_key = COMPONENT_SUBSECTIONS[self.openapi_version.major].get(obj_type)
+            if component_key:
+                if component_key not in components:
+                    components[component_key] = {}
+                components[component_key].update(lazy_components)
+
+        # Validate the spec
+        errors, warnings = validate_spec(
+            spec_dict,
+            self.openapi_version.major,
+            components,
+        )
+
+        # Execute plugin validation hooks
+        result = {"errors": errors, "warnings": warnings}
+        for plugin in self.plugins:
+            try:
+                plugin.validate_spec(spec_dict, result)
+            except PluginMethodNotImplementedError:
+                pass
+
+        # Handle strict mode
+        if strict and result["errors"]:
+            error_messages = [error["message"] for error in result["errors"]]
+            raise OpenAPIError("\n".join(error_messages))
+
+        return result
