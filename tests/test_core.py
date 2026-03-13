@@ -1301,3 +1301,63 @@ class TestPluginsOrder:
             "plugin_1_operations",
             "plugin_2_operations",
         ]
+
+
+def test_validate_non_strict_mode():
+    """Test validate method in non-strict mode returns errors and warnings."""
+    spec = APISpec(
+        title="Test API",
+        version="1.0.0",
+        openapi_version="3.0.2",
+    )
+
+    # Add a path with a missing parameter
+    spec.path(
+        path="/users/{user_id}",
+        operations={
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "A user",
+                    },
+                },
+            },
+        },
+    )
+
+    # Non-strict mode: returns errors and warnings
+    result = spec.validate(strict=False)
+    assert "errors" in result
+    assert "warnings" in result
+    assert len(result["errors"]) > 0
+
+
+def test_validate_strict_mode():
+    """Test validate method in strict mode raises OpenAPIError on validation errors."""
+    spec = APISpec(
+        title="Test API",
+        version="1.0.0",
+        openapi_version="3.0.2",
+    )
+
+    # Add a path with a missing parameter
+    spec.path(
+        path="/users/{user_id}",
+        operations={
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "A user",
+                    },
+                },
+            },
+        },
+    )
+
+    # Strict mode: raises OpenAPIError on validation errors
+    from apispec.exceptions import OpenAPIError
+    try:
+        spec.validate(strict=True)
+        assert False, "Should have raised OpenAPIError"
+    except OpenAPIError:
+        pass
