@@ -4,8 +4,9 @@ import typing
 
 from .core import APISpec
 from .plugin import BasePlugin
+from .validation import ValidationResult
 
-__all__ = ["APISpec", "BasePlugin"]
+__all__ = ["APISpec", "BasePlugin", "ValidationResult"]
 
 
 def __getattr__(name: str) -> typing.Any:

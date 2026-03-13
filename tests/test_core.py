@@ -4,12 +4,13 @@ from http import HTTPStatus
 import pytest
 import yaml
 
-from apispec import APISpec, BasePlugin
+from apispec import APISpec, BasePlugin, ValidationResult
 from apispec.exceptions import (
     APISpecError,
     DuplicateComponentNameError,
     DuplicateParameterError,
     InvalidParameterError,
+    OpenAPIError,
 )
 
 from .utils import (
@@ -1301,3 +1302,88 @@ class TestPluginsOrder:
             "plugin_1_operations",
             "plugin_2_operations",
         ]
+
+
+class TestValidateMethod:
+    """Tests for APISpec.validate method."""
+
+    @pytest.mark.parametrize("openapi_version", ["2.0", "3.0.0"])
+    def test_validate_returns_validation_result(self, openapi_version):
+        """Test that validate() returns a ValidationResult."""
+        spec = APISpec(
+            title="Test API",
+            version="1.0.0",
+            openapi_version=openapi_version,
+        )
+        result = spec.validate()
+        assert isinstance(result, ValidationResult)
+
+    @pytest.mark.parametrize("openapi_version", ["2.0", "3.0.0"])
+    def test_validate_valid_spec(self, openapi_version):
+        """Test validate() on a valid spec."""
+        spec = APISpec(
+            title="Test API",
+            version="1.0.0",
+            openapi_version=openapi_version,
+        )
+        spec.components.schema("Pet", {"type": "object"})
+        spec.path(
+            path="/pets/{petId}",
+            operations={
+                "get": {
+                    "operationId": "getPet",
+                    "parameters": [{"name": "petId", "in": "path"}],
+                    "responses": {"200": {"schema": "Pet"}},
+                }
+            },
+        )
+        result = spec.validate()
+        assert result.is_valid
+        assert len(result.errors) == 0
+
+    @pytest.mark.parametrize("openapi_version", ["2.0", "3.0.0"])
+    def test_validate_with_errors(self, openapi_version):
+        """Test validate() on spec with errors."""
+        spec = APISpec(
+            title="Test API",
+            version="1.0.0",
+            openapi_version=openapi_version,
+        )
+        spec.path(
+            path="/pets/{petId}",
+            operations={"get": {"responses": {"200": {"description": "OK"}}}},
+        )
+        result = spec.validate()
+        assert not result.is_valid
+        assert len(result.errors) > 0
+
+    @pytest.mark.parametrize("openapi_version", ["2.0", "3.0.0"])
+    def test_validate_strict_raises(self, openapi_version):
+        """Test validate(strict=True) raises OpenAPIError."""
+        spec = APISpec(
+            title="Test API",
+            version="1.0.0",
+            openapi_version=openapi_version,
+        )
+        spec.path(
+            path="/pets/{petId}",
+            operations={"get": {"responses": {"200": {"description": "OK"}}}},
+        )
+        with pytest.raises(OpenAPIError):
+            spec.validate(strict=True)
+
+    @pytest.mark.parametrize("openapi_version", ["2.0", "3.0.0"])
+    def test_validate_strict_no_raise_when_valid(self, openapi_version):
+        """Test validate(strict=True) doesn't raise when valid."""
+        spec = APISpec(
+            title="Test API",
+            version="1.0.0",
+            openapi_version=openapi_version,
+        )
+        spec.path(
+            path="/pets",
+            operations={"get": {"responses": {"200": {"description": "OK"}}}},
+        )
+        result = spec.validate(strict=True)
+        assert isinstance(result, ValidationResult)
+        assert result.is_valid

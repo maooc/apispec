@@ -14,9 +14,11 @@ from .exceptions import (
     DuplicateComponentNameError,
     DuplicateParameterError,
     InvalidParameterError,
+    OpenAPIError,
     PluginMethodNotImplementedError,
 )
 from .utils import COMPONENT_SUBSECTIONS, build_reference, deepupdate
+from .validation import ValidationResult, validate_spec
 
 if typing.TYPE_CHECKING:
     from .plugin import BasePlugin
@@ -718,3 +720,88 @@ class APISpec:
                         if "links" not in response:
                             response["links"] = {}
                         response["links"].update(deepcopy(link_objects))
+
+    def validate(self, strict: bool = False) -> ValidationResult:
+        """Validate the current spec.
+
+        Performs various validation checks on the spec including:
+        - Path template parameters are declared
+        - OperationId uniqueness
+        - $ref references exist
+        - Version-specific field usage
+        - Plugin custom validation
+
+        :param bool strict: If True, raise OpenAPIError on first error.
+            If False, return all errors and warnings in the result.
+        :return: ValidationResult containing errors and warnings
+        :rtype: ValidationResult
+        :raises OpenAPIError: If strict=True and validation fails
+
+        Example usage::
+
+            spec = APISpec(
+                title="My API",
+                version="1.0.0",
+                openapi_version="3.0.0",
+            )
+            # ... add paths and components ...
+
+            # Non-strict mode: get all errors
+            result = spec.validate()
+            if not result.is_valid:
+                print("Errors:", result.errors)
+            if result.warnings:
+                print("Warnings:", result.warnings)
+
+            # Strict mode: raise on first error
+            try:
+                spec.validate(strict=True)
+            except OpenAPIError as e:
+                print("Validation failed:", e)
+        """
+        result = ValidationResult()
+        spec_dict = self.to_dict()
+
+        # Run built-in validation rules
+        validate_spec(self, result)
+
+        # Call plugin validation hooks
+        for plugin in self.plugins:
+            self._call_plugin_validate_spec(plugin, spec_dict, result)
+
+        if strict and result.errors:
+            raise OpenAPIError(result.errors[0])
+
+        return result
+
+    def _call_plugin_validate_spec(
+        self, plugin: BasePlugin, spec_dict: dict, result: ValidationResult
+    ) -> None:
+        """Call a plugin's validate_spec hook if implemented.
+
+        :param plugin: The plugin to call
+        :param spec_dict: The spec dictionary
+        :param result: ValidationResult to append errors and warnings to
+        """
+        # Check if the plugin has implemented validate_spec
+        validate_method = getattr(plugin, "validate_spec", None)
+        if validate_method is None:
+            return
+
+        # Check if method is actually implemented (not just inherited from BasePlugin)
+        # by seeing if it raises PluginMethodNotImplementedError
+        try:
+            # Try calling with None to see if it's implemented
+            validate_method(None, None)
+        except PluginMethodNotImplementedError:
+            # Method not implemented, skip
+            return
+        except Exception:
+            # Method is implemented (it failed for other reasons), proceed
+            pass
+
+        # Now actually call the validation method
+        try:
+            validate_method(spec_dict, result)
+        except Exception as e:
+            result.errors.append(f"Plugin validation error: {e}")
