@@ -10,6 +10,7 @@ from apispec.exceptions import (
     DuplicateComponentNameError,
     DuplicateParameterError,
     InvalidParameterError,
+    OpenAPIError,
 )
 
 from .utils import (
@@ -1301,3 +1302,67 @@ class TestPluginsOrder:
             "plugin_1_operations",
             "plugin_2_operations",
         ]
+
+
+class TestValidate:
+    """Tests for APISpec.validate method."""
+
+    @pytest.mark.parametrize("openapi_version", ("2.0", "3.0.0"))
+    def test_validate_returns_validation_result(self, openapi_version):
+        """Test that validate returns a ValidationResult object."""
+        spec = APISpec(
+            title="Test API",
+            version="1.0.0",
+            openapi_version=openapi_version,
+        )
+        spec.path(
+            "/users/{id}",
+            operations={
+                "get": {
+                    "parameters": [{"name": "id", "in": "path"}],
+                    "responses": {"200": {"description": "Success"}},
+                }
+            },
+        )
+        result = spec.validate()
+        assert hasattr(result, "errors")
+        assert hasattr(result, "warnings")
+        assert hasattr(result, "valid")
+        assert result.valid is True
+
+    @pytest.mark.parametrize("openapi_version", ("2.0", "3.0.0"))
+    def test_validate_strict_raises_on_error(self, openapi_version):
+        """Test that validate(strict=True) raises OpenAPIError on errors."""
+        spec = APISpec(
+            title="Test API",
+            version="1.0.0",
+            openapi_version=openapi_version,
+        )
+        spec.path(
+            "/users/{id}",
+            operations={
+                "get": {"responses": {"200": {"description": "Success"}}},
+            },
+        )
+        with pytest.raises(OpenAPIError):
+            spec.validate(strict=True)
+
+    @pytest.mark.parametrize("openapi_version", ("2.0", "3.0.0"))
+    def test_validate_strict_no_error_on_valid_spec(self, openapi_version):
+        """Test that validate(strict=True) does not raise on valid spec."""
+        spec = APISpec(
+            title="Test API",
+            version="1.0.0",
+            openapi_version=openapi_version,
+        )
+        spec.path(
+            "/users/{id}",
+            operations={
+                "get": {
+                    "parameters": [{"name": "id", "in": "path"}],
+                    "responses": {"200": {"description": "Success"}},
+                }
+            },
+        )
+        result = spec.validate(strict=True)
+        assert result.valid is True
