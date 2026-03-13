@@ -504,6 +504,58 @@ class APISpec:
 
         return dict_to_yaml(self.to_dict(), yaml_dump_kwargs)
 
+    def validate(
+        self, strict: bool = False
+    ) -> "ValidationResult":
+        """Validate the spec for common errors.
+
+        Performs validation checks including:
+        - Path parameter declarations match path templates
+        - operationId uniqueness
+        - $ref resolution to existing components
+        - OpenAPI version-specific field validation
+
+        Plugins can add custom validation via the validate_spec hook.
+
+        :param bool strict: If True, raises OpenAPIError on validation errors.
+            If False, returns ValidationResult with errors and warnings.
+        :return: ValidationResult containing errors and warnings (only when strict=False)
+        :raises OpenAPIError: When strict=True and validation errors exist
+
+        Example::
+
+            # Non-strict mode - returns result
+            result = spec.validate()
+            if not result.valid:
+                for error in result.errors:
+                    print(f"Error: {error}")
+                for warning in result.warnings:
+                    print(f"Warning: {warning}")
+
+            # Strict mode - raises on errors
+            try:
+                spec.validate(strict=True)
+                print("Validation passed!")
+            except OpenAPIError as e:
+                print(f"Validation failed: {e}")
+        """
+        from .validation import validate_spec as _validate_spec
+        from .exceptions import OpenAPIError
+
+        result = _validate_spec(self)
+
+        for plugin in self.plugins:
+            try:
+                plugin.validate_spec(self, result)
+            except AttributeError:
+                pass
+
+        if strict and not result.valid:
+            error_messages = "; ".join(str(e) for e in result.errors)
+            raise OpenAPIError(f"Spec validation failed: {error_messages}")
+
+        return result
+
     def tag(self, tag: dict) -> APISpec:
         """Store information about a tag.
 

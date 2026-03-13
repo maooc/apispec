@@ -7,6 +7,9 @@ import typing
 from .core import APISpec
 from .exceptions import PluginMethodNotImplementedError
 
+if typing.TYPE_CHECKING:
+    from .validation import ValidationResult
+
 
 class BasePlugin:
     """Base class for APISpec plugin classes."""
@@ -92,3 +95,17 @@ class BasePlugin:
         :param kwargs: All additional keywords arguments sent to `APISpec.path()`
         """
         raise PluginMethodNotImplementedError
+
+    def validate_spec(
+        self, spec: APISpec, result: "ValidationResult"
+    ) -> None:
+        """Validate the spec and add errors/warnings to the result.
+
+        This method is called by APISpec.validate() to allow plugins to add
+        custom validation rules. Plugins should add errors/warnings to the
+        result object using result.add_error() or result.add_warning().
+
+        :param APISpec spec: APISpec object being validated
+        :param ValidationResult result: Validation result to add errors/warnings to
+        """
+        pass
